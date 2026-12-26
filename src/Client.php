@@ -71,7 +71,8 @@ class Client
      * Create a new payment order.
      *
      * @param string      $orderId     Your unique order ID
-     * @param float       $amount      Payment amount in USD
+     * @param float       $amount      Payment amount in the specified currency
+     * @param string      $currency    USDT, USD or CNY
      * @param string      $notifyUrl   Webhook notification URL
      * @param string|null $redirectUrl Redirect URL after payment (optional)
      * @param string      $chainType   Blockchain network (default: TRC20)
@@ -82,17 +83,22 @@ class Client
     public function createPayment(
         string $orderId,
         float $amount,
+        string $currency,
         string $notifyUrl,
         ?string $redirectUrl = null,
         string $chainType = ChainType::TRC20
     ): array {
-        $timestamp = (string) time();
+        if (!in_array($currency, ['USDT', 'USD', 'CNY'], true)) {
+            throw new \InvalidArgumentException('currency must be USDT, USD or CNY');
+        }
+        $timestamp = time();
         $nonce = $this->generateNonce();
 
         $params = [
             'api_key' => $this->apiKey,
             'timestamp' => $timestamp,
             'nonce' => $nonce,
+            'currency' => $currency,
             'order_id' => $orderId,
             'amount' => number_format($amount, 2, '.', ''),
             'notify_url' => $notifyUrl,
@@ -105,6 +111,7 @@ class Client
 
         $params['signature'] = $this->generateSignature($params);
 
+        $params['amount'] = (float)$params['amount'];
         return $this->request('POST', '/order/create-transaction', $params);
     }
 
@@ -188,7 +195,7 @@ class Client
     }
 
     /**
-     * Verify webhook signature (supports both SHA256 and legacy MD5).
+     * Verify webhook signature (HMAC-SHA256).
      *
      * @param array $payload The webhook payload
      *
@@ -201,12 +208,11 @@ class Client
         }
 
         $receivedSignature = $payload['signature'];
-        $signatureVersion = isset($payload['signature_version']) ? (int)$payload['signature_version'] : 1;
 
         // Clone and filter params
         $params = [];
         foreach ($payload as $key => $value) {
-            if ($key === 'signature' || $key === 'signature_version') {
+            if ($key === 'signature') {
                 continue;
             }
             if ($value === '' || $value === null) {
@@ -217,44 +223,43 @@ class Client
                 $params[$key] = sprintf('%.2f', (float)$value);
             } elseif ($key === 'actual_amount' && is_numeric($value)) {
                 $params[$key] = sprintf('%.4f', (float)$value);
+            } elseif (is_bool($value)) {
+                $params[$key] = $value ? 'true' : 'false';
             } else {
                 $params[$key] = (string)$value;
             }
         }
 
-        $expectedSignature = $this->calculateSignature($params, $signatureVersion);
+        $expectedSignature = $this->calculateSignature($params);
 
         return hash_equals(strtolower($expectedSignature), strtolower($receivedSignature));
     }
 
     /**
-     * Calculate signature based on version.
+     * Calculate HMAC-SHA256 signature.
      *
      * @param array $params Parameters to sign
-     * @param int   $version Signature version (1=MD5, 2=SHA256)
      *
      * @return string Signature
      */
-    private function calculateSignature(array $params, int $version): string
+    private function calculateSignature(array $params): string
     {
-        // Filter out empty values and signature fields
+        // Filter out empty values and signature field
         $filtered = array_filter($params, function ($value, $key) {
-            return $key !== 'signature' && $key !== 'signature_version' && $value !== '' && $value !== null;
+            return $key !== 'signature' && $value !== '' && $value !== null;
         }, ARRAY_FILTER_USE_BOTH);
 
         // Sort by key
         ksort($filtered);
 
         // Build query string
-        $queryString = http_build_query($filtered);
-
-        if ($version === 2) {
-            // HMAC-SHA256 (recommended)
-            return hash_hmac('sha256', $queryString, $this->apiSecret);
+        $parts = [];
+        foreach ($filtered as $key => $value) {
+            $parts[] = $key . '=' . $value;
         }
+        $queryString = implode('&', $parts);
 
-        // Legacy MD5 (deprecated)
-        return md5($queryString . $this->apiSecret);
+        return hash_hmac('sha256', $queryString, $this->apiSecret);
     }
 
     /**
@@ -266,22 +271,7 @@ class Client
      */
     public function generateSignature(array $params): string
     {
-        // Remove signature from params if present
-        unset($params['signature']);
-
-        // Filter out empty values
-        $filtered = array_filter($params, function ($value) {
-            return $value !== '' && $value !== null;
-        });
-
-        // Sort by key
-        ksort($filtered);
-
-        // Build query string
-        $queryString = http_build_query($filtered);
-
-        // Generate HMAC-SHA256
-        return hash_hmac('sha256', $queryString, $this->apiSecret);
+        return $this->calculateSignature($params);
     }
 
     /**

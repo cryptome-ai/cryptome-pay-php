@@ -29,6 +29,7 @@ $client = new Client(
 // Create a payment
 $payment = $client->createPayment(
     orderId: 'ORDER_001',
+    currency: 'USD',
     amount: 100.00,
     notifyUrl: 'https://your-site.com/webhook',
     chainType: 'BSC'
@@ -63,6 +64,7 @@ $client = new Client(
 
 $payment = $client->createPayment(
     orderId: 'ORDER_' . time(),
+    currency: 'USD',
     amount: 100.00,
     notifyUrl: 'https://example.com/webhook',
     redirectUrl: 'https://example.com/success',  // Optional
@@ -154,6 +156,7 @@ $client->useSandbox();
 // Create test payment
 $payment = $client->createPayment(
     orderId: 'TEST_001',
+    currency: 'USD',
     amount: 100.01,  // Auto-success amount
     notifyUrl: 'https://webhook.site/test'
 );
@@ -231,6 +234,7 @@ class PaymentController extends Controller
 
         $payment = $this->cryptomePay->createPayment(
             orderId: "ORD_{$order->id}",
+            currency: $order->currency,
             amount: $order->amount,
             notifyUrl: route('webhooks.cryptomepay'),
             redirectUrl: route('orders.show', $order),
@@ -330,6 +334,7 @@ $client = new Client('xxx', 'secret');
 try {
     $payment = $client->createPayment(
         orderId: 'ORDER_001',
+        currency: 'USD',
         amount: 100.00,
         notifyUrl: 'https://example.com/webhook'
     );
@@ -350,7 +355,7 @@ try {
 
 | Method | Description |
 |--------|-------------|
-| `createPayment($orderId, $amount, $notifyUrl, ...)` | Create a new payment |
+| `createPayment($orderId, $amount, $currency, $notifyUrl, ...)` | Create a new payment |
 | `queryPaymentByTradeId($tradeId)` | Query payment by trade_id |
 | `queryPaymentByOrderId($orderId)` | Query payment by order_id |
 | `listOrders($page, $pageSize, ...)` | List orders with filters |

@@ -40,6 +40,12 @@ class ClientTest extends TestCase
         $this->assertEquals('https://custom.example.com/api/v1', $client->getBaseUrl());
     }
 
+    public function testMissingCurrency(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->client->createPayment('ORDER_001', 1.0, '', 'https://example.com');
+    }
+
     public function testUseSandbox(): void
     {
         $result = $this->client->useSandbox();
@@ -66,7 +72,7 @@ class ClientTest extends TestCase
         $signature1 = $this->client->generateSignature($params);
         $signature2 = $this->client->generateSignature($params);
 
-        $this->assertEquals(32, strlen($signature1));
+        $this->assertEquals(64, strlen($signature1));
         $this->assertEquals($signature1, $signature2);
     }
 
